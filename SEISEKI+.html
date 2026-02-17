@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Seiseki+</title>
+    
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2327ae60'%3E%3Cpath d='M21 4H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14V4zM7 18V6h12v12H7z'/%3E%3Cpath d='M9 8h8v2H9zm0 4h8v2H9z'/%3E%3C/svg%3E">
+
+    <style>
+        :root { --main-color: #27ae60; --bg-color: #f4f7f9; --edit-color: #e67e22; --reset-color: #95a5a6; --save-color: #e74c3c; }
+        
+        /* --- ローディング演出用スタイル --- */
+        #loader-wrapper {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 9999;
+        }
+        .load-spinner {
+            width: 50px; height: 50px;
+            border: 3px solid rgba(39, 174, 96, 0.2);
+            border-top: 3px solid var(--main-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        #load-percent { color: var(--main-color); font-family: 'Courier New', Courier, monospace; font-size: 24px; font-weight: bold; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* 光のバースト演出 */
+        #burst {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, #fff 0%, transparent 70%);
+            z-index: 10000; display: none; pointer-events: none;
+        }
+
+        /* --- メインアプリスタイル --- */
+        body { font-family: "Helvetica Neue", Arial, sans-serif; background-color: var(--bg-color); padding: 20px; color: #333; margin: 0; }
+        .container { max-width: 700px; margin: auto; background: white; padding: 30px; border-radius: 12px; box-shadow: 0 5px 15px rgba(0,0,0,0.1); opacity: 0; transition: opacity 0.8s ease; }
+        h1 { text-align: center; color: var(--main-color); margin-bottom: 25px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-weight: bold; margin-bottom: 5px; color: #555; }
+        input { width: 100%; padding: 12px; border: 1px solid #ddd; border-radius: 6px; font-size: 15px; box-sizing: border-box; }
+        .btn-generate { width: 100%; padding: 15px; border: none; border-radius: 6px; background: var(--main-color); color: white; font-size: 17px; font-weight: bold; cursor: pointer; margin-bottom: 20px; }
+        #result-area { display: none; border-top: 2px solid #eee; padding-top: 20px; }
+        .result-box { padding: 20px; border: 2px solid #ddd; border-radius: 8px; min-height: 120px; background: #fff; margin-bottom: 15px; white-space: pre-wrap; outline: none; line-height: 1.8; }
+        .btn-group { display: flex; flex-direction: column; gap: 10px; }
+        .row-btns { display: flex; gap: 10px; }
+        .btn-action { flex: 1; padding: 12px; border: none; border-radius: 4px; color: white; cursor: pointer; font-size: 14px; font-weight: bold; }
+        .btn-reset { background: var(--reset-color); }
+        .btn-edit { background: var(--edit-color); }
+        .btn-save { background: var(--save-color); }
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: white; padding: 30px; border-radius: 12px; width: 90%; max-width: 400px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="loader-wrapper">
+    <div class="load-spinner"></div>
+    <div id="load-percent">0%</div>
+</div>
+
+<div id="burst"></div>
+
+<div class="container" id="mainContainer">
+    <h1><span>📖</span> Seiseki+</h1>
+    
+    <div class="form-group"><label>生徒の名前</label><input type="text" id="studentName" placeholder=""></div>
+    <div class="form-group"><label>① 性格・特徴</label><input type="text" id="inputTrait"></div>
+    <div class="form-group"><label>② 頑張ったこと</label><input type="text" id="inputEffort"></div>
+    <div class="form-group"><label>③ 改善点・期待</label><input type="text" id="inputChallenge"></div>
+
+    <button class="btn-generate" onclick="generateText()">文章を生成する</button>
+
+    <div id="result-area">
+        <label>生成された所見案（全125パターン）</label>
+        <div id="outputText" class="result-box"></div>
+        <div class="btn-group">
+            <div class="row-btns">
+                <button id="editBtn" class="btn-action btn-edit" onclick="toggleEdit()">文章を修正する</button>
+                <button class="btn-action btn-reset" onclick="openResetModal()">再生成</button>
+            </div>
+            <button class="btn-action btn-save" onclick="quickSave()">💾 保存（即時コピー＆全画面）</button>
+        </div>
+    </div>
+</div>
+
+<div id="resetModal" class="modal">
+    <div class="modal-content">
+        <h3>再生成の確認</h3>
+        <p>全てリセットされます。よろしいですか？</p>
+        <div class="row-btns" style="margin-top:20px;">
+            <button class="btn-action btn-reset" onclick="executeReset()">YES</button>
+            <button class="btn-action" style="background:#ddd; color:#333;" onclick="closeResetModal()">NO</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 起動アニメーション制御 ---
+    window.onload = function() {
+        let percent = 0;
+        const speed = 20; // 読み込み速度
+        const loader = document.getElementById('loader-wrapper');
+        const percentText = document.getElementById('load-percent');
+        const container = document.getElementById('mainContainer');
+        const burst = document.getElementById('burst');
+
+        const interval = setInterval(() => {
+            percent += Math.floor(Math.random() * 5) + 1;
+            if (percent >= 100) {
+                percent = 100;
+                clearInterval(interval);
+                // 100%になった瞬間の演出
+                setTimeout(() => {
+                    loader.style.display = 'none';
+                    burst.style.display = 'block'; // 光を出す
+                    setTimeout(() => { 
+                        burst.style.opacity = '0';
+                        burst.style.transition = 'opacity 0.5s ease';
+                        container.style.opacity = '1';
+                    }, 100);
+                }, 200);
+            }
+            percentText.innerText = percent + "%";
+        }, speed);
+    };
+
+    // --- ロジック部分は維持 ---
+    function generateText() {
+        const name = document.getElementById('studentName').value || "〇〇";
+        const trait = document.getElementById('inputTrait').value;
+        const effort = document.getElementById('inputEffort').value;
+        const challenge = document.getElementById('inputChallenge').value;
+        if(!trait || !effort || !challenge) { alert("入力してください"); return; }
+
+        const fixJp = (str) => {
+            if (str.endsWith("い")) return str;
+            if (str.endsWith("な")) return str.slice(0, -1);
+            return str;
+        };
+        const t = fixJp(trait);
+
+        const p1 = [
+            `${name}さんは、${t}な性格の持ち主で、クラスの雰囲気を温かくしてくれました。`,
+            `${name}さんは非常に${t}な一面があり、何事にも誠実な態度で取り組むことができます。`,
+            `${t}な心を持つ${name}さんは、周囲の友人と進んで協力しながら活動を楽しんでいました。`,
+            `${name}さんの${t}な人柄は、クラスメイトからも厚い信頼を寄せられています。`,
+            `持ち前の${t}な性格を生かし、役割を責任を持って果たそうとする姿が見られました。`
+        ];
+        const p2 = [
+            `今学期は特に${effort}へ熱心に取り組み、課題を次々と克服しました。`,
+            `学習面では${effort}に粘り強く向き合い、着実に自分の力に変えてきた姿に感心しました。`,
+            `日々の活動の中で${effort}を一生懸命に頑張り、自分なりの手応えを掴んでいました。`,
+            `${effort}に全力で取り組むことで、周囲も驚くほどの大きな成長を遂げました。`,
+            `${effort}の際には、試行錯誤を繰り返しながらやり遂げる集中力を発揮しました。`
+        ];
+        const p3 = [
+            `今後は${challenge}を意識することで、${name}さんの良さがさらに引き立つと期待しています。`,
+            `来学期は${challenge}に重点を置くことで、更なる飛躍を遂げることを確信しています。`,
+            `${challenge}という目標に向かって一歩ずつ進む姿を応援しています。`,
+            `さらなるステップアップとして${challenge}に取り組むことで、可能性が広がるはずです。`,
+            `${challenge}を心がけ、持ち前の力を発揮しながら輝き続けてほしいと願っています。`
+        ];
+
+        const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+        document.getElementById('outputText').innerText = `${pick(p1)}\n${pick(p2)}\n${pick(p3)}`;
+        document.getElementById('result-area').style.display = 'block';
+    }
+
+    function quickSave() {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+        const text = document.getElementById('outputText').innerText;
+        navigator.clipboard.writeText(text).then(() => { alert("コピー完了！"); });
+    }
+
+    function openResetModal() { document.getElementById('resetModal').style.display = 'flex'; }
+    function closeResetModal() { document.getElementById('resetModal').style.display = 'none'; }
+    function executeReset() {
+        closeResetModal();
+        document.querySelectorAll('input').forEach(el => el.value = "");
+        document.getElementById('result-area').style.display = 'none';
+        if (document.fullscreenElement) document.exitFullscreen();
+    }
+
+    function toggleEdit() {
+        const box = document.getElementById('outputText');
+        const isEditing = box.contentEditable === "true";
+        box.contentEditable = !isEditing;
+        document.getElementById('editBtn').innerText = !isEditing ? "確定する" : "文章を修正する";
+        box.style.borderColor = !isEditing ? "var(--edit-color)" : "#ddd";
+        if (!isEditing) box.focus();
+    }
+</script>
+</body>
+</html>
